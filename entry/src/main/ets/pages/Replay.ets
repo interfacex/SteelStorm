@@ -17,6 +17,8 @@ struct Replay {
   private renderer: Renderer = new Renderer();
   private map: GameMap | null = null;
   private player: ReplayPlayer | null = null;
+  private active: boolean = false;
+  private canvasReady: boolean = false;
   private timer: number = -1;
   private lastT: number = 0;
   private uiAcc: number = 0;
@@ -30,6 +32,7 @@ struct Replay {
   private dragging: boolean = false;
 
   @StorageProp('navBottomPx') navBottomPx: number = 0;
+  @State loading: boolean = true;
   @State loaded: boolean = false;
   @State playing: boolean = false;
   @State speed: number = 1;
@@ -47,7 +50,16 @@ struct Replay {
       id = p['id'];
     }
     const ctx = getContext(this) as common.UIAbilityContext;
-    const d: ReplayData | null = ReplayStore.load(ctx, id);
+    this.active = true;
+    this.loadReplay(ctx, id);
+  }
+
+  private async loadReplay(ctx: common.UIAbilityContext, id: number): Promise<void> {
+    const d: ReplayData | null = await ReplayStore.load(ctx, id);
+    if (!this.active) {
+      return;
+    }
+    this.loading = false;
     if (d == null) {
       this.loaded = false;
       return;
@@ -59,9 +71,21 @@ struct Replay {
     this.events = d.events;
     this.playing = true;
     this.loaded = true;
+    this.startIfReady();
+  }
+
+  private startIfReady(): void {
+    if (!this.active || !this.loaded || !this.canvasReady || this.timer >= 0) {
+      return;
+    }
+    this.lastT = Date.now();
+    this.timer = setInterval(() => {
+      this.frame();
+    }, TICK_MS);
   }
 
   aboutToDisappear(): void {
+    this.active = false;
     if (this.timer >= 0) {
       clearInterval(this.timer);
       this.timer = -1;
@@ -224,17 +248,19 @@ struct Replay {
             this.viewW = this.ctx.width;
             this.viewH = this.ctx.height;
             this.renderer.centerOn(MAP_W / 2, MAP_H / 2, this.viewW, this.viewH);
-            this.lastT = Date.now();
-            if (this.timer < 0 && this.loaded) {
-              this.timer = setInterval(() => {
-                this.frame();
-              }, TICK_MS);
-            }
+            this.canvasReady = true;
+            this.startIfReady();
           })
           .onTouch((event: TouchEvent) => {
-            this.handleTouch(event);
+            if (this.loaded) {
+              this.handleTouch(event);
+            }
           })
-        if (!this.loaded) {
+        if (this.loading) {
+          Text('正在加载回放…')
+            .fontSize(15)
+            .fontColor('#f0e6bd')
+        } else if (!this.loaded) {
           Column() {
             Text('回放数据缺失或已损坏')
               .fontSize(15)
