@@ -1,6 +1,5 @@
 // ============ 回放持久化：应用私有目录文件存储 + 元数据索引 ============
 import { fileIo as fs } from '@kit.CoreFileKit';
-import { util } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ReplayData, ReplayMeta } from './Replay';
@@ -28,20 +27,6 @@ export class ReplayStore {
     }
   }
 
-  private static readText(path: string): string | null {
-    try {
-      const stat = fs.statSync(path); // 文件不存在会抛异常
-      const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
-      const buf = new ArrayBuffer(stat.size);
-      fs.readSync(file.fd, buf);
-      fs.closeSync(file);
-      const dec = util.TextDecoder.create('utf-8');
-      return dec.decodeToString(new Uint8Array(buf));
-    } catch (e) {
-      return null;
-    }
-  }
-
   private static writeText(path: string, text: string): boolean {
     try {
       const file = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
@@ -62,11 +47,8 @@ export class ReplayStore {
   }
 
   static list(ctx: common.UIAbilityContext): ReplayMeta[] {
-    const txt = ReplayStore.readText(ReplayStore.indexPath(ctx));
-    if (txt == null || txt.length === 0) {
-      return [];
-    }
     try {
+      const txt: string = fs.readTextSync(ReplayStore.indexPath(ctx));
       const arr = JSON.parse(txt) as ReplayMeta[];
       return arr != null ? arr : [];
     } catch (e) {
@@ -74,12 +56,9 @@ export class ReplayStore {
     }
   }
 
-  static load(ctx: common.UIAbilityContext, id: number): ReplayData | null {
-    const txt = ReplayStore.readText(ReplayStore.repPath(ctx, id));
-    if (txt == null) {
-      return null;
-    }
+  static async load(ctx: common.UIAbilityContext, id: number): Promise<ReplayData | null> {
     try {
+      const txt: string = await fs.readText(ReplayStore.repPath(ctx, id));
       return JSON.parse(txt) as ReplayData;
     } catch (e) {
       return null;
